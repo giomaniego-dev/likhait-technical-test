@@ -2,9 +2,9 @@
  * Form component for adding/editing expenses
  */
 
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ExpenseFormData } from "../types";
-import { EXPENSE_CATEGORIES } from "../constants/categories";
+import { fetchCategories } from "../services/api";
 import { TextField, SelectBox, Button } from "../vibes";
 import { useExpenseForm } from "../hooks/useExpenseForm";
 
@@ -13,6 +13,7 @@ interface ExpenseFormProps {
   onSubmit: (data: ExpenseFormData) => Promise<void>;
   onCancel?: () => void;
   submitLabel?: string;
+  categoriesVersion?: number;
 }
 
 export function ExpenseForm({
@@ -20,7 +21,28 @@ export function ExpenseForm({
   onSubmit,
   onCancel,
   submitLabel = "Add Expense",
+  categoriesVersion = 0,
 }: ExpenseFormProps) {
+  const [categories, setCategories] = useState<Array<{ id: number; name: string }>>(
+    [],
+  );
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
+
+  const loadCategories = useCallback(async () => {
+    try {
+      setCategoriesError(null);
+      const data = await fetchCategories();
+      setCategories(data);
+    } catch (error) {
+      console.error("Failed to load categories:", error);
+      setCategoriesError("Failed to load categories");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories, categoriesVersion]);
+
   const { formData, errors, isSubmitting, handleChange, handleSubmit } =
     useExpenseForm({
       initialData,
@@ -39,9 +61,9 @@ export function ExpenseForm({
     marginTop: "0.5rem",
   };
 
-  const categoryOptions = EXPENSE_CATEGORIES.map((category) => ({
-    value: category,
-    label: category,
+  const categoryOptions = categories.map((category) => ({
+    value: category.name,
+    label: category.name,
   }));
 
   return (
@@ -74,7 +96,7 @@ export function ExpenseForm({
         options={categoryOptions}
         value={formData.category}
         onChange={(e) => handleChange("category", e.target.value)}
-        error={errors.category}
+        error={errors.category || categoriesError || undefined}
         fullWidth
         required
       />
@@ -93,7 +115,7 @@ export function ExpenseForm({
         <Button
           type="submit"
           variant="primary"
-          disabled={isSubmitting}
+          disabled={isSubmitting || !!categoriesError}
           fullWidth
         >
           {isSubmitting ? "Submitting..." : submitLabel}
