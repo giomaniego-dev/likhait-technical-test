@@ -1,18 +1,23 @@
 import React, { useState, useEffect } from "react";
-import { getExpenses, createExpense } from "../services/api";
+import { getExpenses, createExpense, createCategory } from "../services/api";
 import { Expense, ExpenseFormData } from "../types";
 import YearNavigation from "../components/YearNavigation";
 import { MonthNavigation } from "../components/MonthNavigation";
 import CategoryBreakdown from "../components/CategoryBreakdown";
 import { CalendarExpenseTable } from "../components/CalendarExpenseTable";
 import { ExpenseForm } from "../components/ExpenseForm";
-import { Modal, Button } from "../vibes";
+import { Modal, Button, TextField } from "../vibes";
 import { COLORS } from "../constants/colors";
 
 const HistoryPage: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+  const [categoriesVersion, setCategoriesVersion] = useState(0);
 
   // Get year and month from URL params, default to current date if not provided
   const getInitialYearMonth = () => {
@@ -82,6 +87,37 @@ const HistoryPage: React.FC = () => {
     }
   };
 
+  const handleAddCategory = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    const trimmedName = categoryName.trim();
+    if (!trimmedName) {
+      setCategoryError("Category name is required");
+      return;
+    }
+
+    setIsCreatingCategory(true);
+    setCategoryError(null);
+
+    try {
+      await createCategory(trimmedName);
+      setCategoryName("");
+      setIsCategoryModalOpen(false);
+      setCategoriesVersion((version) => version + 1);
+    } catch (error) {
+      setCategoryError(
+        error instanceof Error ? error.message : "Failed to create category",
+      );
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
+
+  const headerActionsStyle: React.CSSProperties = {
+    display: "flex",
+    gap: "0.75rem",
+  };
+
   // Calculate category breakdown
   const categoryData = expenses.reduce(
     (acc, expense) => {
@@ -148,9 +184,14 @@ const HistoryPage: React.FC = () => {
             onYearChange={handleYearChange}
           />
         </div>
-        <Button variant="primary" onClick={() => setIsModalOpen(true)}>
-          Add Expense
-        </Button>
+        <div style={headerActionsStyle}>
+          <Button variant="secondary" onClick={() => setIsCategoryModalOpen(true)}>
+            Add Category
+          </Button>
+          <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+            Add Expense
+          </Button>
+        </div>
       </div>
 
       <MonthNavigation
@@ -187,7 +228,58 @@ const HistoryPage: React.FC = () => {
         <ExpenseForm
           onSubmit={handleAddExpense}
           onCancel={() => setIsModalOpen(false)}
+          categoriesVersion={categoriesVersion}
         />
+      </Modal>
+
+      <Modal
+        isOpen={isCategoryModalOpen}
+        onClose={() => {
+          setIsCategoryModalOpen(false);
+          setCategoryName("");
+          setCategoryError(null);
+        }}
+        title="Add New Category"
+      >
+        <form onSubmit={handleAddCategory}>
+          <TextField
+            label="Category Name"
+            type="text"
+            placeholder="Enter category name"
+            value={categoryName}
+            onChange={(e) => {
+              setCategoryName(e.target.value);
+              if (categoryError) {
+                setCategoryError(null);
+              }
+            }}
+            error={categoryError || undefined}
+            fullWidth
+            required
+          />
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem" }}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={isCreatingCategory}
+              fullWidth
+            >
+              {isCreatingCategory ? "Creating..." : "Create Category"}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setIsCategoryModalOpen(false);
+                setCategoryName("");
+                setCategoryError(null);
+              }}
+              disabled={isCreatingCategory}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
